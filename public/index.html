@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Penguin World</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;font-family:"Trebuchet MS",Arial,sans-serif}
+body{margin:0;background:#0b3d6e;display:flex;justify-content:center;align-items:center;min-height:100vh;color:#123}
+#game{position:relative;width:960px;height:600px;border-radius:14px;overflow:hidden;box-shadow:0 10px 40px #0008}
+canvas{display:block}
+#bar{position:absolute;bottom:0;left:0;right:0;height:56px;background:linear-gradient(#2a7fd4,#1a5ea8);display:flex;align-items:center;gap:8px;padding:0 10px}
+#bar button,.btn{background:#ffd23f;border:3px solid #fff;border-radius:22px;padding:7px 14px;font-weight:bold;cursor:pointer;color:#123}
+#bar button:hover,.btn:hover{background:#ffe680}
+#chat{flex:1;border-radius:20px;border:3px solid #fff;padding:8px 14px;font-size:15px}
+.panel{position:absolute;inset:30px 60px 80px;background:#eaf6ff;border:5px solid #2a7fd4;border-radius:18px;padding:18px;overflow:auto;display:none;z-index:5}
+.panel h2{margin:0 0 10px;color:#1a5ea8}
+.close{position:absolute;top:10px;right:14px;background:#e44;color:#fff;border:none;border-radius:50%;width:32px;height:32px;font-size:18px;cursor:pointer}
+.grid{display:flex;flex-wrap:wrap;gap:10px}
+.item{width:120px;background:#fff;border:3px solid #9cd;border-radius:12px;padding:6px;text-align:center;font-size:13px;cursor:pointer}
+.item.worn{border-color:#2c2;background:#efe}
+.item canvas{margin:auto}
+.free{color:#2a2;font-weight:bold}
+#roomName{position:absolute;top:10px;left:14px;background:#fff9;padding:4px 12px;border-radius:12px;font-weight:bold}
+#start{position:absolute;inset:0;background:linear-gradient(#5fb8ff,#e8f6ff);z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.colors{display:flex;flex-wrap:wrap;gap:6px;max-width:420px;justify-content:center}
+.sw{width:34px;height:34px;border-radius:50%;border:3px solid #fff;cursor:pointer;box-shadow:0 2px 4px #0004}
+.sw.sel{outline:3px solid #123}
+#pix{display:grid;grid-template-columns:repeat(16,22px);gap:1px;background:#999;width:max-content;cursor:crosshair;user-select:none}
+#pix div{width:22px;height:22px;background:#fff}
+input,select{padding:6px;border-radius:8px;border:2px solid #9cd;font-size:15px}
+.map{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.map div{padding:22px 8px;border-radius:14px;text-align:center;font-weight:bold;cursor:pointer;color:#fff;text-shadow:0 1px 3px #000a}
+</style></head><body>
+<div id="game">
+<canvas id="cv" width="960" height="544"></canvas>
+<div id="roomName"></div>
+<div id="bar">
+<button onclick="openPanel('mapP')">🗺 Map</button>
+<button onclick="openCatalog()">📖 Catalog</button>
+<button onclick="openInv()">🎒 Closet</button>
+<button onclick="openDesigner()">🎨 Design</button>
+<input id="chat" maxlength="60" placeholder="Type a message and press Enter...">
+<button onclick="emote('❤️')">❤️</button><button onclick="emote('😄')">😄</button><button onclick="dance()">💃</button>
+</div>
+
+<div id="start">
+<h1 style="color:#1a5ea8;margin:0;font-size:46px">🐧 Penguin World</h1>
+<canvas id="prev" width="160" height="160"></canvas>
+<input id="pname" maxlength="14" placeholder="Penguin name">
+<div class="colors" id="startColors"></div>
+<button class="btn" style="font-size:20px" onclick="startGame()">Waddle in!</button>
+</div>
+
+<div class="panel" id="mapP"><button class="close" onclick="closeP()">✕</button><h2>Island Map</h2><div class="map" id="mapGrid"></div></div>
+<div class="panel" id="catP"><button class="close" onclick="closeP()">✕</button><h2>Penguin Style Catalog <span class="free">— everything FREE!</span></h2><div class="grid" id="catGrid"></div></div>
+<div class="panel" id="invP"><button class="close" onclick="closeP()">✕</button><h2>My Closet</h2>
+<p>Click an item to wear or take it off. Penguin colour:</p><div class="colors" id="invColors" style="max-width:none;justify-content:flex-start"></div><br><div class="grid" id="invGrid"></div></div>
+<div class="panel" id="desP"><button class="close" onclick="closeP()">✕</button><h2>Clothing Designer</h2>
+<div style="display:flex;gap:24px;flex-wrap:wrap">
+<div><div id="pix"></div><p style="font-size:13px">Left click = paint · Right click = erase</p></div>
+<div>
+<p>Name: <input id="dName" placeholder="My cool hat"></p>
+<p>Slot: <select id="dSlot" onchange="drawDesPrev()"><option value="hat">Hat (head)</option><option value="face">Face (glasses, masks)</option><option value="neck">Neck (scarf, necklace)</option><option value="body">Body (shirts, coats)</option><option value="hand">Hand (held items)</option><option value="feet">Feet (shoes)</option></select></p>
+<div class="colors" id="dColors" style="justify-content:flex-start;max-width:300px"></div>
+<p><button class="btn" onclick="fillAll()">Fill</button> <button class="btn" onclick="clearPix()">Clear</button></p>
+<p>Preview:</p><canvas id="dPrev" width="140" height="140" style="background:#cfe9ff;border-radius:12px"></canvas>
+<p><button class="btn" style="font-size:18px" onclick="saveDesign()">➕ Add to catalog</button></p>
+</div></div></div>
+</div>
+
+<script>
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const COLORS=['#1b3fa8','#4fa3ff','#0a8a3a','#7ed957','#e02020','#ff7ab8','#8e44ad','#ff8c1a','#ffd23f','#7a4a1e','#222','#ffffff','#7fffd4','#a0a0a0','#00c2c2','#c0392b'];
+const PAL=['#000','#fff','#e02020','#ff8c1a','#ffd23f','#2ecc40','#0a8a3a','#4fa3ff','#1b3fa8','#8e44ad','#ff7ab8','#7a4a1e','#a0a0a0','#f5d0a0','#00c2c2','#c0c0ff'];
+// slot rectangles relative to penguin feet point (x,y) for 16x16 pixel items
+const SLOT={hat:[-22,-92,44,30],face:[-16,-70,32,16],neck:[-20,-52,40,14],body:[-22,-50,44,40],hand:[16,-46,26,26],feet:[-24,-12,48,14]};
+const ORDER=['body','feet','neck','face','hat','hand'];
+
+// ---------- built-in items (pixel art generated in code) ----------
+function blank(){return Array(256).fill(null)}
+function rectP(a,x0,y0,x1,y1,c){for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)a[y*16+x]=c;return a}
+function mk(name,slot,fn){const p=blank();fn(p);return{id:'b_'+name.replace(/\W/g,''),name,slot,pix:p}}
+const BUILTIN=[
+ mk('Propeller Cap','hat',p=>{rectP(p,3,8,12,15,'#ffd23f');rectP(p,3,12,12,15,'#e02020');rectP(p,7,4,8,7,'#000');rectP(p,2,3,13,3,'#4fa3ff')}),
+ mk('Party Hat','hat',p=>{for(let y=0;y<16;y++){const w=Math.floor(y/2);rectP(p,8-w,y,7+w,y,y%4<2?'#ff7ab8':'#ffd23f')}}),
+ mk('Top Hat','hat',p=>{rectP(p,4,2,11,13,'#222');rectP(p,4,11,11,12,'#e02020');rectP(p,1,14,14,15,'#222')}),
+ mk('Beanie','hat',p=>{rectP(p,2,8,13,15,'#2ecc40');rectP(p,2,13,13,15,'#fff');rectP(p,7,5,8,7,'#fff')}),
+ mk('Crown','hat',p=>{rectP(p,2,9,13,15,'#ffd23f');[2,7,13].forEach(x=>rectP(p,x,5,x,8,'#ffd23f'));rectP(p,7,12,8,13,'#e02020')}),
+ mk('Sunglasses','face',p=>{rectP(p,1,4,6,10,'#000');rectP(p,9,4,14,10,'#000');rectP(p,6,5,9,6,'#000')}),
+ mk('Round Glasses','face',p=>{[[1,6],[9,14]].forEach(([a,b])=>{rectP(p,a,3,b,3,'#7a4a1e');rectP(p,a,11,b,11,'#7a4a1e');rectP(p,a,3,a,11,'#7a4a1e');rectP(p,b,3,b,11,'#7a4a1e')});rectP(p,6,6,9,6,'#7a4a1e')}),
+ mk('Red Scarf','neck',p=>{rectP(p,0,3,15,11,'#e02020');rectP(p,0,6,15,7,'#fff');rectP(p,10,11,13,15,'#e02020')}),
+ mk('Gold Chain','neck',p=>{for(let x=1;x<15;x++)p[(4+Math.round(Math.sin(x/15*Math.PI)*6))*16+x]='#ffd23f';rectP(p,7,11,8,13,'#ffd23f')}),
+ mk('Blue Hoodie','body',p=>{rectP(p,0,0,15,15,'#1b3fa8');rectP(p,4,8,11,12,'#4fa3ff');rectP(p,7,0,8,6,'#fff')}),
+ mk('Hawaiian Shirt','body',p=>{rectP(p,0,0,15,15,'#ff8c1a');[[2,2],[10,4],[5,9],[12,11],[3,13]].forEach(([x,y])=>rectP(p,x,y,x+1,y+1,'#ffd23f'));rectP(p,7,0,8,15,'#fff')}),
+ mk('Tuxedo','body',p=>{rectP(p,0,0,15,15,'#222');rectP(p,5,0,10,15,'#fff');rectP(p,6,1,9,2,'#e02020');[5,9,13].forEach(y=>rectP(p,7,y,8,y,'#000'))}),
+ mk('Lab Coat','body',p=>{rectP(p,0,0,15,15,'#f4f4f4');rectP(p,7,0,8,15,'#ccc');rectP(p,2,8,5,10,'#4fa3ff')}),
+ mk('Pizza Slice','hand',p=>{for(let y=0;y<14;y++){const w=Math.floor((14-y)/2);rectP(p,8-w,y,7+w,y,y<2?'#c68a3a':'#ffd23f')}[[6,4],[9,6],[7,9]].forEach(([x,y])=>rectP(p,x,y,x+1,y+1,'#e02020'))}),
+ mk('Balloon','hand',p=>{rectP(p,4,0,11,8,'#e02020');rectP(p,5,1,6,2,'#fff');rectP(p,7,9,8,15,'#555')}),
+ mk('Sneakers','feet',p=>{rectP(p,0,6,6,13,'#fff');rectP(p,9,6,15,13,'#fff');rectP(p,0,11,6,13,'#e02020');rectP(p,9,11,15,13,'#e02020')}),
+ mk('Cowboy Boots','feet',p=>{rectP(p,1,3,6,14,'#7a4a1e');rectP(p,9,3,14,14,'#7a4a1e');rectP(p,1,6,6,6,'#ffd23f');rectP(p,9,6,14,6,'#ffd23f')}),
+];
+
+// ---------- save data ----------
+let save=JSON.parse(localStorage.getItem('pw_save')||'null')||{name:'',color:'#1b3fa8',owned:[],worn:{},custom:[]};
+function persist(){localStorage.setItem('pw_save',JSON.stringify(save))}
+let shared=[],remote={};
+function allItems(){const m=new Map();BUILTIN.concat(shared,save.custom).forEach(i=>m.set(i.id,i));return [...m.values()]}
+function itemById(id){return allItems().find(i=>i.id===id)||remote[id]}
+
+// ---------- drawing ----------
+function drawPix(c,pix,x,y,w,h){const sx=w/16,sy=h/16;for(let i=0;i<256;i++)if(pix[i]){c.fillStyle=pix[i];c.fillRect(x+(i%16)*sx,y+Math.floor(i/16)*sy,Math.ceil(sx),Math.ceil(sy))}}
+function drawPenguin(c,x,y,col,worn,opt={}){
+ const bob=opt.dance?Math.sin(Date.now()/120)*5:(opt.walking?Math.abs(Math.sin(Date.now()/90))*3:0);
+ y-=bob;c.save();
+ c.fillStyle='#0003';c.beginPath();c.ellipse(x,y+bob,24,7,0,0,7);c.fill();
+ c.fillStyle='#f39c12';c.beginPath();c.ellipse(x-10,y-3,10,5,0,0,7);c.ellipse(x+10,y-3,10,5,0,0,7);c.fill();
+ c.fillStyle=col;c.beginPath();c.ellipse(x,y-35,24,32,0,0,7);c.fill();
+ c.beginPath();c.ellipse(x,y-70,18,17,0,0,7);c.fill();
+ const fl=opt.dance?Math.sin(Date.now()/100)*0.8:0;
+ c.beginPath();c.ellipse(x-24,y-38,6,18,0.4+fl,0,7);c.ellipse(x+24,y-38,6,18,-0.4-fl,0,7);c.fill();
+ c.fillStyle='#fff';c.beginPath();c.ellipse(x,y-30,16,24,0,0,7);c.fill();
+ c.beginPath();c.ellipse(x,y-66,13,10,0,0,7);c.fill();
+ c.fillStyle='#000';c.beginPath();c.arc(x-6,y-70,3,0,7);c.arc(x+6,y-70,3,0,7);c.fill();
+ c.fillStyle='#f39c12';c.beginPath();c.moveTo(x-6,y-63);c.lineTo(x+6,y-63);c.lineTo(x,y-57);c.fill();
+ ORDER.forEach(s=>{const it=worn[s]&&itemById(worn[s]);if(it){const r=SLOT[s];drawPix(c,it.pix,x+r[0],y+r[1],r[2],r[3])}});
+ c.restore();
+ if(opt.name){c.font='bold 13px Trebuchet MS';c.textAlign='center';c.fillStyle='#fff';c.strokeStyle='#123';c.lineWidth=3;c.strokeText(opt.name,x,y+20);c.fillText(opt.name,x,y+20)}
+ if(opt.msg){c.font='14px Trebuchet MS';const w=Math.max(40,c.measureText(opt.msg).width+20);c.fillStyle='#fff';c.strokeStyle='#123';c.lineWidth=2;
+  c.beginPath();c.roundRect(x-w/2,y-130,w,28,12);c.fill();c.stroke();c.beginPath();c.moveTo(x-6,y-102);c.lineTo(x+6,y-102);c.lineTo(x,y-94);c.fill();
+  c.fillStyle='#123';c.textAlign='center';c.fillText(opt.msg,x,y-111)}
+}
+
+// ---------- rooms ----------
+function sky(a,b){const g=ctx.createLinearGradient(0,0,0,300);g.addColorStop(0,a);g.addColorStop(1,b);ctx.fillStyle=g;ctx.fillRect(0,0,960,544)}
+function ground(col,y=280){ctx.fillStyle=col;ctx.fillRect(0,y,960,544-y)}
+function house(x,y,w,h,wall,roof,label){ctx.fillStyle=wall;ctx.fillRect(x,y,w,h);ctx.fillStyle=roof;ctx.beginPath();ctx.moveTo(x-15,y);ctx.lineTo(x+w/2,y-50);ctx.lineTo(x+w+15,y);ctx.fill();
+ ctx.fillStyle='#5a3a1a';ctx.fillRect(x+w/2-20,y+h-55,40,55);if(label){ctx.fillStyle='#fff';ctx.font='bold 16px Trebuchet MS';ctx.textAlign='center';ctx.fillText(label,x+w/2,y+25)}}
+function snow(){ctx.fillStyle='#fff';for(let i=0;i<40;i++){const t=Date.now()/30;ctx.globalAlpha=.7;ctx.fillRect((i*97+t*0.3*(i%3+1))%960,(i*53+t*(i%4+1)*0.5)%544,3,3)}ctx.globalAlpha=1}
+function interior(wall,floor){ctx.fillStyle=wall;ctx.fillRect(0,0,960,544);ctx.fillStyle=floor;ctx.fillRect(0,260,960,284);ctx.fillStyle='#0002';for(let i=0;i<960;i+=60)ctx.fillRect(i,260,2,284)}
+function sign(x,y,t){ctx.fillStyle='#fff';ctx.font='bold 15px Trebuchet MS';ctx.textAlign='center';ctx.strokeStyle='#123';ctx.lineWidth=3;ctx.strokeText(t,x,y);ctx.fillText(t,x,y)}
+
+const ROOMS={
+ town:{name:'Town Center',col:'#3a7bd5',draw(){sky('#7ec8ff','#d8f0ff');ground('#f4fbff');house(80,140,200,150,'#c0392b','#7b241c','COFFEE');house(380,130,200,160,'#8e44ad','#5b2c6f','DANCE CLUB');house(680,140,200,150,'#16a085','#0e6655','GIFT SHOP');snow()},
+  doors:[{x:160,y:235,w:40,h:55,to:'coffee'},{x:460,y:235,w:40,h:55,to:'club'},{x:760,y:235,w:40,h:55,to:'shop'},{x:0,y:300,w:30,h:244,to:'dock',sx:900},{x:930,y:300,w:30,h:244,to:'plaza',sx:60}]},
+ coffee:{name:'Coffee Shop',col:'#a0522d',draw(){interior('#d9a066','#8b5a2b');ctx.fillStyle='#5a3a1a';ctx.fillRect(600,190,300,90);sign(750,180,'☕ Fresh Coffee');[150,350].forEach(x=>{ctx.fillStyle='#7a4a1e';ctx.beginPath();ctx.ellipse(x,380,60,20,0,0,7);ctx.fill()});ctx.fillStyle='#3a2a1a';ctx.fillRect(40,180,60,80);sign(70,170,'EXIT')},
+  doors:[{x:40,y:180,w:60,h:80,to:'town',sx:180,sy:330}]},
+ club:{name:'Dance Club',col:'#6c3483',draw(){interior('#1a0a2a','#222');for(let i=0;i<16;i++)for(let j=0;j<4;j++){ctx.fillStyle=`hsl(${(i*40+j*70+Date.now()/8)%360},80%,50%)`;ctx.fillRect(240+i*30,300+j*30,28,28)}ctx.fillStyle='#333';ctx.fillRect(380,150,200,100);sign(480,140,'🎧 DJ');ctx.fillStyle='#3a2a1a';ctx.fillRect(40,180,60,80);sign(70,170,'EXIT')},
+  doors:[{x:40,y:180,w:60,h:80,to:'town',sx:480,sy:330}]},
+ shop:{name:'Gift Shop',col:'#138d75',draw(){interior('#a3e4d7','#e8daef');for(let i=0;i<4;i++){ctx.fillStyle='#fff';ctx.fillRect(200+i*170,120,120,130);ctx.fillStyle=COLORS[i*3];ctx.fillRect(225+i*170,145,70,80)}sign(480,100,'Everything is FREE! Open the 📖 Catalog');ctx.fillStyle='#3a2a1a';ctx.fillRect(40,180,60,80);sign(70,170,'EXIT')},
+  doors:[{x:40,y:180,w:60,h:80,to:'town',sx:780,sy:330}]},
+ plaza:{name:'Plaza',col:'#2874a6',draw(){sky('#6db3f2','#cde8ff');ground('#eef7ff');house(100,140,200,150,'#f39c12','#b9770e','PIZZA');house(380,140,200,150,'#2e86c1','#1b4f72','THEATRE');house(680,140,200,150,'#7d3c98','#4a235a','PET SHOP');snow()},
+  doors:[{x:180,y:235,w:40,h:55,to:'pizza'},{x:0,y:300,w:30,h:244,to:'town',sx:900},{x:930,y:300,w:30,h:244,to:'forest',sx:60}]},
+ pizza:{name:'Pizza Parlor',col:'#d35400',draw(){interior('#f5cba7','#c0392b');for(let i=0;i<10;i++)for(let j=0;j<5;j++)if((i+j)%2){ctx.fillStyle='#fff';ctx.fillRect(i*96,260+j*57,96,57)}ctx.fillStyle='#5a3a1a';ctx.fillRect(600,150,300,110);sign(750,140,'🍕 Pizza!');ctx.fillStyle='#3a2a1a';ctx.fillRect(40,180,60,80);sign(70,170,'EXIT')},
+  doors:[{x:40,y:180,w:60,h:80,to:'plaza',sx:200,sy:330}]},
+ dock:{name:'Dock',col:'#1f618d',draw(){sky('#87ceeb','#e0f4ff');ctx.fillStyle='#2e86c1';ctx.fillRect(0,200,960,344);ctx.fillStyle='#a0522d';ctx.fillRect(150,260,660,284);ctx.fillStyle='#7a3e1d';for(let x=150;x<810;x+=40)ctx.fillRect(x,260,3,284);ctx.fillStyle='#fff';for(let i=0;i<8;i++)ctx.fillRect((i*130+Date.now()/20)%960,230+(i%3)*10,30,3);sign(480,240,'→ Town   ↓ Beach')},
+  doors:[{x:930,y:300,w:30,h:244,to:'town',sx:60},{x:400,y:520,w:160,h:24,to:'beach',sy:320}]},
+ beach:{name:'Beach',col:'#f1c40f',draw(){sky('#87ceeb','#fff');ctx.fillStyle='#2e86c1';ctx.fillRect(0,180,960,120);ctx.fillStyle='#f9e79f';ctx.fillRect(0,280,960,264);ctx.fillStyle='#c0392b';ctx.fillRect(760,150,10,150);ctx.fillStyle='#fff';ctx.fillRect(730,120,70,40);sign(765,145,'🔦');sign(480,300,'↑ Dock')},
+  doors:[{x:400,y:280,w:160,h:20,to:'dock',sy:480}]},
+ forest:{name:'Forest',col:'#196f3d',draw(){sky('#a9dfbf','#f0fff4');ground('#f8fffa');for(let i=0;i<9;i++){const x=40+i*110,y=150+(i%2)*30;ctx.fillStyle='#5a3a1a';ctx.fillRect(x+25,y+90,14,40);ctx.fillStyle='#1e8449';ctx.beginPath();ctx.moveTo(x,y+100);ctx.lineTo(x+32,y);ctx.lineTo(x+64,y+100);ctx.fill()}snow();sign(480,520,'← Plaza   → Ski Hill   ↓ Igloo')},
+  doors:[{x:0,y:300,w:30,h:244,to:'plaza',sx:900},{x:930,y:300,w:30,h:244,to:'ski',sx:60},{x:400,y:530,w:160,h:14,to:'igloo',sy:330}]},
+ ski:{name:'Ski Hill',col:'#85c1e9',draw(){sky('#5dade2','#ebf5fb');ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,320);ctx.lineTo(480,60);ctx.lineTo(960,320);ctx.lineTo(960,544);ctx.lineTo(0,544);ctx.fill();ctx.fillStyle='#aaa';ctx.fillRect(470,60,4,260);snow()},
+  doors:[{x:0,y:300,w:30,h:244,to:'forest',sx:900}]},
+ igloo:{name:'My Igloo',col:'#aed6f1',draw(){interior('#d6eaf8','#ebf5fb');ctx.strokeStyle='#aed6f1';ctx.lineWidth=2;for(let y=0;y<260;y+=40)for(let x=(y/40%2)*40;x<960;x+=80)ctx.strokeRect(x,y,80,40);ctx.fillStyle='#c0392b';ctx.beginPath();ctx.ellipse(480,400,180,60,0,0,7);ctx.fill();ctx.fillStyle='#3a2a1a';ctx.fillRect(40,180,60,80);sign(70,170,'EXIT')},
+  doors:[{x:40,y:180,w:60,h:80,to:'forest',sx:480,sy:480}]},
+};
+
+// ---------- state ----------
+let room='town',me={x:480,y:400,tx:480,ty:400,msg:'',msgT:0,dance:false};
+let ws,others={},lastSent=0;
+function wornData(){const o={};for(const k in save.worn){const it=itemById(save.worn[k]);if(it)o[k]=it}return o}
+function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
+function connect(){ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+ ws.onopen=()=>send({t:'join',name:save.name,color:save.color,worn:wornData(),room,x:me.x,y:me.y});
+ ws.onmessage=e=>{const m=JSON.parse(e.data);
+  if(m.t==='catalog'){shared=m.items}
+  else if(m.t==='design'){shared.push(m.item)}
+  else if(m.t==='room'){others={};m.players.forEach(p=>{others[p.id]=p;p.tx=p.x;p.ty=p.y;p.msgT=0;for(const k in p.worn)remote[p.worn[k].id]=p.worn[k]})}
+  else if(m.t==='enter'){const p=m.p;p.tx=p.x;p.ty=p.y;p.msgT=0;others[p.id]=p;for(const k in p.worn)remote[p.worn[k].id]=p.worn[k]}
+  else if(m.t==='leave'){delete others[m.id]}
+  else if(m.t==='move'&&others[m.id]){others[m.id].tx=m.x;others[m.id].ty=m.y;others[m.id].dance=false}
+  else if(m.t==='chat'&&others[m.id]){others[m.id].msg=m.msg;others[m.id].msgT=Date.now()}
+  else if(m.t==='dance'&&others[m.id]){others[m.id].dance=m.on}
+  else if(m.t==='look'&&others[m.id]){Object.assign(others[m.id],{color:m.color,worn:m.worn});for(const k in m.worn)remote[m.worn[k].id]=m.worn[k]}};
+ ws.onclose=()=>setTimeout(connect,2000)}
+function sendLook(){send({t:'look',color:save.color,worn:wornData()})}
+const NPCN=['Puffle99','IceCube','Waddles','Snowy','Pebble','Flipper','Frosty','Bubbles'];
+let npcs=[];
+function spawnNPCs(){npcs=[];const n=2+Math.floor(Math.random()*4);for(let i=0;i<n;i++){const w={};ORDER.forEach(s=>{const opts=BUILTIN.filter(b=>b.slot===s);if(Math.random()<.45)w[s]=opts[Math.floor(Math.random()*opts.length)].id});
+ const x=100+Math.random()*760,y=320+Math.random()*180;npcs.push({name:NPCN[Math.floor(Math.random()*NPCN.length)],color:COLORS[Math.floor(Math.random()*COLORS.length)],worn:w,x,y,tx:x,ty:y,msg:'',msgT:0})}}
+const LINES=['Hi!','Cool outfit!','Wanna be friends?','Brrr cold!','Love this place','🐧🐧🐧','Who wants pizza?','Nice hat!'];
+function goRoom(r,sx,sy){room=r;me.x=me.tx=sx||480;me.y=me.ty=sy||420;document.getElementById('roomName').textContent='📍 '+ROOMS[r].name;others={};send({t:'goto',room:r,x:me.x,y:me.y})}
+
+cv.addEventListener('click',e=>{const b=cv.getBoundingClientRect();const x=(e.clientX-b.left)*960/b.width,y=(e.clientY-b.top)*544/b.height;
+ me.dance=false;me.tx=x;me.ty=Math.max(275,Math.min(530,y));me.pendingDoor=ROOMS[room].doors.find(d=>x>=d.x&&x<=d.x+d.w&&y>=d.y&&y<=d.y+d.h);send({t:'move',x:me.tx,y:me.ty})});
+function step(p,sp){const dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy);if(d>sp){p.x+=dx/d*sp;p.y+=dy/d*sp;return true}p.x=p.tx;p.y=p.ty;return false}
+function loop(){
+ const R=ROOMS[room];R.draw();
+ const walking=step(me,4);
+ if(!walking&&me.pendingDoor){const d=me.pendingDoor;me.pendingDoor=null;goRoom(d.to,d.sx,d.sy)}
+ const npcs=Object.values(others);npcs.forEach(n=>step(n,4));
+ const all=npcs.map(n=>({...n,me:false})).concat([{...me,me:true}]).sort((a,b)=>a.y-b.y);
+ all.forEach(p=>{const m=Date.now()-p.msgT<5000?p.msg:'';if(p.me)drawPenguin(ctx,p.x,p.y,save.color,save.worn,{name:save.name,msg:m,walking,dance:me.dance});else {const w={};for(const k in p.worn)w[k]=p.worn[k].id;drawPenguin(ctx,p.x,p.y,p.color,w,{name:p.name,msg:m,dance:p.dance})}});
+ requestAnimationFrame(loop)}
+
+document.getElementById('chat').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.value.trim()){me.msg=e.target.value.trim();me.msgT=Date.now();send({t:'chat',msg:me.msg});e.target.value=''}});
+function emote(s){me.msg=s;me.msgT=Date.now();send({t:'chat',msg:s})}
+function dance(){me.dance=!me.dance;send({t:'dance',on:me.dance})}
+
+// ---------- UI ----------
+function closeP(){document.querySelectorAll('.panel').forEach(p=>p.style.display='none')}
+function openPanel(id){closeP();document.getElementById(id).style.display='block'}
+function swatches(el,list,cur,cb){el.innerHTML='';list.forEach(c=>{const d=document.createElement('div');d.className='sw'+(c===cur?' sel':'');d.style.background=c;d.onclick=()=>{cb(c);swatches(el,list,c,cb)};el.appendChild(d)})}
+function itemCard(it,worn){const d=document.createElement('div');d.className='item'+(worn?' worn':'');const c=document.createElement('canvas');c.width=c.height=90;
+ const pc=c.getContext('2d');drawPenguin(pc,45,88,save.color,{[it.slot]:it.id});d.appendChild(c);d.insertAdjacentHTML('beforeend',`<div><b>${it.name.replace(/</g,'')}</b></div><div style="color:#567">${it.slot}</div>`);return d}
+document.getElementById('mapGrid').innerHTML=Object.entries(ROOMS).map(([k,r])=>`<div style="background:${r.col}" onclick="goRoom('${k}');closeP()">${r.name}</div>`).join('');
+function openCatalog(){const g=document.getElementById('catGrid');g.innerHTML='';allItems().forEach(it=>{const d=itemCard(it,false);const own=save.owned.includes(it.id);
+ d.insertAdjacentHTML('beforeend',own?'<div class="free">✔ In closet</div>':'<div class="free">FREE — click to get</div>');
+ d.onclick=()=>{if(!save.owned.includes(it.id)){save.owned.push(it.id);persist();openCatalog()}};g.appendChild(d)});openPanel('catP')}
+function openInv(){swatches(document.getElementById('invColors'),COLORS,save.color,c=>{save.color=c;persist();sendLook();openInv()});
+ const g=document.getElementById('invGrid');g.innerHTML='';const own=save.owned.map(itemById).filter(Boolean);
+ if(!own.length)g.innerHTML='<p>Your closet is empty. Grab free items from the 📖 Catalog!</p>';
+ own.forEach(it=>{const w=save.worn[it.slot]===it.id;const d=itemCard(it,w);d.onclick=()=>{if(w)delete save.worn[it.slot];else save.worn[it.slot]=it.id;persist();sendLook();openInv()};g.appendChild(d)});openPanel('invP')}
+
+// ---------- designer ----------
+let dpix=blank(),dcol='#e02020',painting=0;
+const pixEl=document.getElementById('pix');
+for(let i=0;i<256;i++){const c=document.createElement('div');c.dataset.i=i;pixEl.appendChild(c)}
+function paint(e){const i=e.target.dataset.i;if(i===undefined||!painting)return;dpix[i]=painting===1?dcol:null;renderPix()}
+pixEl.addEventListener('mousedown',e=>{painting=e.button===2?2:1;paint(e)});pixEl.addEventListener('mouseover',paint);
+window.addEventListener('mouseup',()=>painting=0);pixEl.addEventListener('contextmenu',e=>e.preventDefault());
+function renderPix(){[...pixEl.children].forEach((c,i)=>c.style.background=dpix[i]||((i+Math.floor(i/16))%2?'#fff':'#eee'));drawDesPrev()}
+function drawDesPrev(){const c=document.getElementById('dPrev'),pc=c.getContext('2d');pc.clearRect(0,0,140,140);const s=document.getElementById('dSlot').value;
+ const tmp={id:'tmp',slot:s,pix:dpix};BUILTIN.push(tmp);drawPenguin(pc,70,135,save.color,{[s]:'tmp'});BUILTIN.pop()}
+function fillAll(){dpix=Array(256).fill(dcol);renderPix()}
+function clearPix(){dpix=blank();renderPix()}
+function openDesigner(){swatches(document.getElementById('dColors'),PAL,dcol,c=>dcol=c);renderPix();openPanel('desP')}
+function saveDesign(){if(!dpix.some(Boolean))return alert('Draw something first!');const name=document.getElementById('dName').value.trim()||'My Design';
+ const it={id:'c_'+Date.now(),name,slot:document.getElementById('dSlot').value,pix:dpix.slice()};save.custom.push(it);save.owned.push(it.id);persist();send({t:'design',item:it});
+ alert(`"${name}" was added to the catalog for everyone!`);clearPix();document.getElementById('dName').value=''}
+
+// ---------- start ----------
+function drawStart(){const c=document.getElementById('prev').getContext('2d');c.clearRect(0,0,160,160);drawPenguin(c,80,150,save.color,save.worn)}
+swatches(document.getElementById('startColors'),COLORS,save.color,c=>{save.color=c;drawStart()});
+document.getElementById('pname').value=save.name;drawStart();
+function startGame(){const n=document.getElementById('pname').value.trim();if(!n)return alert('Pick a name!');save.name=n;persist();document.getElementById('start').style.display='none';goRoom('town');connect();loop()}
+</script></body></html>
