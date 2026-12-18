@@ -38,6 +38,7 @@ input,select{padding:6px;border-radius:8px;border:2px solid #9cd;font-size:15px}
 <button onclick="openCatalog()">📖 Catalog</button>
 <button onclick="openInv()">🎒 Closet</button>
 <button onclick="openDesigner()">🎨 Design</button>
+<button onclick="openChar()">🐧 My Look</button>
 <input id="chat" maxlength="60" placeholder="Type a message and press Enter...">
 <button onclick="emote('❤️')">❤️</button><button onclick="emote('😄')">😄</button><button onclick="dance()">💃</button>
 </div>
@@ -45,16 +46,18 @@ input,select{padding:6px;border-radius:8px;border:2px solid #9cd;font-size:15px}
 <div id="start">
 <h1 style="color:#1a5ea8;margin:0;font-size:46px">🐧 Penguin World</h1>
 <canvas id="prev" width="160" height="160"></canvas>
-<input id="pname" maxlength="14" placeholder="Penguin name">
+<input id="pname" maxlength="14" placeholder="Penguin name"><br><input id="ppass" type="password" maxlength="40" placeholder="Password">
 <div class="colors" id="startColors"></div>
-<button class="btn" style="font-size:20px" onclick="startGame()">Waddle in!</button>
+<div id="startErr" style="color:#c0392b;font-weight:bold;display:none"></div>
+<button class="btn" style="font-size:20px" id="startBtn" onclick="startGame()">Create my penguin</button>
+<p style="margin:0">Already have a penguin? <b>Log in</b> with your name and password.</p>
 </div>
 
 <div class="panel" id="mapP"><button class="close" onclick="closeP()">✕</button><h2>Island Map</h2><div class="map" id="mapGrid"></div></div>
 <div class="panel" id="catP"><button class="close" onclick="closeP()">✕</button><h2>Penguin Style Catalog <span class="free">— everything FREE!</span></h2><div class="grid" id="catGrid"></div></div>
 <div class="panel" id="invP"><button class="close" onclick="closeP()">✕</button><h2>My Closet</h2>
 <p>Click an item to wear or take it off. Penguin colour:</p><div class="colors" id="invColors" style="max-width:none;justify-content:flex-start"></div><br><div class="grid" id="invGrid"></div></div>
-<div class="panel" id="desP"><button class="close" onclick="closeP()">✕</button><h2>Clothing Designer</h2>
+<div class="panel" id="charP"><button class="close" onclick="closeP()">✕</button><h2>My Look</h2><canvas id="charPrev" width="160" height="160" style="background:#cfe9ff;border-radius:12px"></canvas><p>Penguin name: <b id="charName"></b></p><h3>Colour</h3><div class="colors" id="charColors" style="max-width:none;justify-content:flex-start"></div><button class="close" onclick="closeP()">✕</button><h2>Clothing Designer</h2>
 <div style="display:flex;gap:24px;flex-wrap:wrap">
 <div><div id="pix"></div><p style="font-size:13px">Left click = paint · Right click = erase</p></div>
 <div>
@@ -110,33 +113,87 @@ function itemById(id){return allItems().find(i=>i.id===id)||remote[id]}
 function drawPix(c,pix,x,y,w,h){const sx=w/16,sy=h/16;for(let i=0;i<256;i++)if(pix[i]){c.fillStyle=pix[i];c.fillRect(x+(i%16)*sx,y+Math.floor(i/16)*sy,Math.ceil(sx),Math.ceil(sy))}}
 function shade(h,a){if(h.length===4)h='#'+h.slice(1).split('').map(c=>c+c).join('');const n=parseInt(h.slice(1),16);const f=v=>Math.max(0,Math.min(255,Math.round(a<0?v*(1+a):v+(255-v)*a)));return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
 const OUT='#13202e';
+function shade(h,a){if(h.length===4)h='#'+h.slice(1).split('').map(c=>c+c).join('');const n=parseInt(h.slice(1),16);const f=v=>Math.max(0,Math.min(255,Math.round(a<0?v*(1+a):v+(255-v)*a)));return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
+function shade(h,a){if(h.length===4)h='#'+h.slice(1).split('').map(c=>c+c).join('');const n=parseInt(h.slice(1),16);const f=v=>Math.max(0,Math.min(255,Math.round(a<0?v*(1+a):v+(255-v)*a)));return `rgb(${f(n>>16)},${f(n>>8&255)},${f(n&255)})`}
 function drawPenguin(c,x,y,col,worn,opt={}){
  const t=Date.now();
- const bob=opt.dance?Math.abs(Math.sin(t/150))*8:(opt.walking?Math.abs(Math.sin(t/90))*3:0);
- const tilt=opt.dance?Math.sin(t/150)*0.12:(opt.walking?Math.sin(t/90)*0.06:0);
- c.save();
- c.fillStyle='rgba(20,40,80,.22)';c.beginPath();c.ellipse(x,y,26,7,0,0,7);c.fill();
- c.lineWidth=2.5;c.strokeStyle=OUT;c.lineJoin='round';
- const st=opt.walking?Math.sin(t/90)*3:0;
- c.fillStyle='#ff9f1c';[[-11,st],[11,-st]].forEach(([dx,dy])=>{c.beginPath();c.ellipse(x+dx,y-3+dy,11,5.5,0,0,7);c.fill();c.stroke()});
+ const bob=opt.dance?Math.abs(Math.sin(t/150))*10:(opt.walking?Math.abs(Math.sin(t/95))*4:0);
+ const tilt=opt.dance?Math.sin(t/160)*0.11:(opt.walking?Math.sin(t/95)*0.05:0);
+ c.save();c.lineJoin='round';c.lineCap='round';
+ c.fillStyle='rgba(18,36,72,.22)';c.beginPath();c.ellipse(x,y,40,11,0,0,7);c.fill();
+ // feet
+ const st=opt.walking?Math.sin(t/95)*5:0;
+ [['#f2a01c','#c97c08',-20,st],['#f2a01c','#c97c08',20,-st]].forEach(([cf,cd,dx,dy])=>{
+  c.save();c.translate(x+dx,y-5+dy);
+  c.fillStyle=cd;c.beginPath();c.ellipse(1,3,26,11,0,0,7);c.fill();
+  c.fillStyle=cf;c.beginPath();c.ellipse(0,0,26,11,0,0,7);c.fill();
+  c.strokeStyle='rgba(120,70,0,.5)';c.lineWidth=2.5;c.beginPath();c.arc(0,1,10,0.3,2.85);c.stroke();
+  c.restore()});
  c.translate(x,y-bob);c.rotate(tilt);
- const fl=opt.dance?Math.sin(t/120)*0.9:(opt.walking?Math.sin(t/90)*0.25:0);
- c.fillStyle=shade(col,-0.15);
- [-1,1].forEach(s=>{c.save();c.translate(s*22,-52);c.rotate(-s*(0.5+s*fl*0.5+ (opt.dance?Math.abs(fl):0)));c.beginPath();c.ellipse(0,15,7,20,0,0,7);c.fill();c.stroke();c.restore()});
- const g=c.createRadialGradient(-10,-70,4,0,-50,62);g.addColorStop(0,shade(col,0.3));g.addColorStop(1,shade(col,-0.25));
- c.fillStyle=g;c.beginPath();c.moveTo(0,-98);c.bezierCurveTo(22,-98,25,-70,26,-50);c.bezierCurveTo(30,-18,22,-4,0,-4);c.bezierCurveTo(-22,-4,-30,-18,-26,-50);c.bezierCurveTo(-25,-70,-22,-98,0,-98);c.closePath();c.fill();c.stroke();
- c.fillStyle='#fff';c.beginPath();c.ellipse(0,-30,17,24,0,0,7);c.fill();
- c.fillStyle='rgba(140,170,210,.35)';c.beginPath();c.ellipse(9,-28,7,20,0,0,7);c.fill();
- c.fillStyle='#fff';[[-8,-74,10,12],[8,-74,10,12],[0,-66,12,8]].forEach(e=>{c.beginPath();c.ellipse(e[0],e[1],e[2],e[3],0,0,7);c.fill()});
- const blink=(t+(x|0)*37)%4200<130;
- [-6,6].forEach(dx=>{c.fillStyle=OUT;if(blink){c.fillRect(dx-4,-75,8,2)}else{c.beginPath();c.ellipse(dx,-75,3.6,5.5,0,0,7);c.fill();c.fillStyle='#fff';c.beginPath();c.arc(dx+1.2,-77.5,1.4,0,7);c.fill()}});
- c.fillStyle='#ffb000';c.lineWidth=1.8;c.beginPath();c.moveTo(-7,-67);c.quadraticCurveTo(0,-71,7,-67);c.quadraticCurveTo(1,-59,0,-59);c.quadraticCurveTo(-1,-59,-7,-67);c.fill();c.stroke();
- ORDER.forEach(s=>{const it=worn[s]&&itemById(worn[s]);if(it){const r=SLOT[s];drawPix(c,it.pix,r[0],r[1],r[2],r[3])}});
+ const S=1.95; // scale factor vs original geometry
+ [1,-1].forEach(s=>{
+  const fl=opt.dance?Math.sin(t/120)*0.85:(opt.walking?Math.sin(t/95)*0.22:0);
+  c.save();c.translate(s*44,-96*S/1.95*1.02);
+  c.rotate(-s*(0.46+s*fl*0.45+(opt.dance?Math.abs(fl)*0.8:0)));
+  const dk=shade(col,-0.35),mid=shade(col,-0.12);
+  c.strokeStyle='#101c28';c.lineWidth=S*3.4;
+  c.fillStyle=mid;c.beginPath();c.ellipse(0,0,13*S/1.95*1.25,30*S/1.95*1.15,0,0,7);c.fill();c.stroke();
+  c.fillStyle=dk;c.beginPath();c.ellipse(-s*3,10,8*S/1.95,22*S/1.95*1.1,0,0,7);c.fill();
+  c.fillStyle='rgba(255,255,255,.14)';c.beginPath();c.ellipse(s*4,-8,4*S/1.95,14*S/1.95,0,0,7);c.fill();
+  c.restore()});
+ // body: tall tapered head, wide round belly
+ const bw=30*S, top=-98*S;
+ const path=new Path2D();
+ path.moveTo(0,top);
+ path.bezierCurveTo(bw*0.72,top,bw*0.86,-70*S,bw*0.9,-50*S);
+ path.bezierCurveTo(bw*1.06,-16*S,bw*0.8,-4*S,0,-4*S);
+ path.bezierCurveTo(-bw*0.8,-4*S,-bw*1.06,-16*S,-bw*0.9,-50*S);
+ path.bezierCurveTo(-bw*0.86,-70*S,-bw*0.72,top,0,top);
+ path.closePath();
+ const g=c.createRadialGradient(-bw*0.4,-72*S,6,0,-50*S,bw*2.3);
+ g.addColorStop(0,shade(col,0.34));g.addColorStop(0.55,shade(col,0.02));g.addColorStop(1,shade(col,-0.34));
+ c.fillStyle=g;c.lineWidth=10;c.strokeStyle='#101c28';c.fill(path);c.stroke(path);
+ // side shading
+ c.save();c.clip(path);
+ c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.ellipse(-bw*0.92,-40*S,bw*0.5,bw*0.95,0,0,7);c.fill();
+ c.beginPath();c.ellipse(bw*0.92,-40*S,bw*0.5,bw*0.95,0,0,7);c.fill();
  c.restore();
- if(opt.name){c.font='bold 13px Trebuchet MS';c.textAlign='center';c.fillStyle='#fff';c.strokeStyle='#123';c.lineWidth=3;c.strokeText(opt.name,x,y+20);c.fillText(opt.name,x,y+20)}
- if(opt.msg){c.font='14px Trebuchet MS';const w=Math.max(40,c.measureText(opt.msg).width+20),by=y-152;c.fillStyle='#fff';c.strokeStyle='#123';c.lineWidth=2;
-  c.beginPath();c.roundRect(x-w/2,by,w,28,12);c.fill();c.stroke();c.beginPath();c.moveTo(x-6,by+28);c.lineTo(x+6,by+28);c.lineTo(x,by+36);c.fill();
-  c.fillStyle='#123';c.textAlign='center';c.fillText(opt.msg,x,by+19)}
+ // head cap: white face patch
+ c.fillStyle='#fff';c.strokeStyle='#101c28';c.lineWidth=3.2;
+ c.beginPath();c.ellipse(0,-70*S,18*S,16*S,0,0,Math.PI*2);c.fill();c.stroke();
+ // belly
+ c.fillStyle='#fff';c.beginPath();
+ c.moveTo(0,-56*S);
+ c.bezierCurveTo(18*S,-56*S,21*S,-38*S,20*S,-24*S);
+ c.bezierCurveTo(19*S,-10*S,13*S,-4*S,0,-4*S);
+ c.bezierCurveTo(-13*S,-4*S,-19*S,-10*S,-20*S,-24*S);
+ c.bezierCurveTo(-21*S,-38*S,-18*S,-56*S,0,-56*S);
+ c.closePath();c.fill();c.save();c.clip();
+ c.fillStyle='rgba(160,185,215,.4)';c.beginPath();c.ellipse(11*S,-25*S,7*S,20*S,0,0,7);c.fill();c.restore();
+ c.fillStyle='rgba(150,175,205,.5)';c.beginPath();c.ellipse(0,-6*S,15*S,4*S,0,0,7);c.fill();
+ // eyes (wide apart, big shiny)
+ const blink=(t+(x|0)*37)%4200<130;
+ [-10*S/1.95*1.6,10*S/1.95*1.6].forEach(ex=>{
+  if(blink){c.fillStyle='#101c28';c.beginPath();c.ellipse(ex,-75*S,6*S*0.75,1.6*S,0,0,7);c.fill()}
+  else{c.fillStyle='#101c28';c.beginPath();c.ellipse(ex,-75*S,4.4*S*0.92,6.6*S*0.86,0,0,7);c.fill();
+   c.fillStyle='#fff';c.beginPath();c.arc(ex+1.6*S,-77*S,1.9*S,0,7);c.fill()}});
+ // beak: rounded diamond
+ c.fillStyle='#ffa61c';c.strokeStyle='#c47400';c.lineWidth=2.6;
+ c.beginPath();c.moveTo(0,-71*S*1.03);
+ c.bezierCurveTo(9*S,-71*S*1.03,11*S,-66*S,10*S,-62*S);
+ c.bezierCurveTo(9*S,-58.5*S,4*S,-57*S,0,-57*S);
+ c.bezierCurveTo(-4*S,-57*S,-9*S,-58.5*S,-10*S,-62*S);
+ c.bezierCurveTo(-11*S,-66*S,-9*S,-71*S*1.03,0,-71*S*1.03);
+ c.closePath();c.fill();c.stroke();
+ c.fillStyle='rgba(255,255,255,.28)';c.beginPath();c.ellipse(-3*S,-67*S,4*S,2.4*S,-0.3,0,7);c.fill();
+ c.fillStyle='rgba(190,110,0,.35)';c.beginPath();c.ellipse(0,-59*S,6.5*S,2*S,0,0,7);c.fill();
+ // worn items
+ ORDER.forEach(s=>{const it=worn[s]&&itemById(worn[s]);if(it){const r=SLOT[s];drawPix(c,it.pix,r[0]*S/1.95,r[1]*S/1.95,r[2]*S/1.95,r[3]*S/1.95)}});
+ c.restore();
+ if(opt.name){c.font='bold 15px Trebuchet MS';c.textAlign='center';c.fillStyle='#fff';c.strokeStyle='#123';c.lineWidth=3.5;c.strokeText(opt.name,x,y+26);c.fillText(opt.name,x,y+26)}
+ if(opt.msg){c.font='15px Trebuchet MS';const w=Math.max(40,c.measureText(opt.msg).width+22),by=y-232;c.fillStyle='#fff';c.strokeStyle='#123';c.lineWidth=2;
+  c.beginPath();c.roundRect(x-w/2,by,w,30,13);c.fill();c.stroke();c.beginPath();c.moveTo(x-7,by+30);c.lineTo(x+7,by+30);c.lineTo(x,by+39);c.fill();
+  c.fillStyle='#123';c.textAlign='center';c.fillText(opt.msg,x,by+21)}
 }
 
 // ---------- rooms ----------
@@ -291,8 +348,21 @@ function saveDesign(){if(!dpix.some(Boolean))return alert('Draw something first!
  alert(`"${name}" was added to the catalog for everyone!`);clearPix();document.getElementById('dName').value=''}
 
 // ---------- start ----------
-function drawStart(){const c=document.getElementById('prev').getContext('2d');c.clearRect(0,0,160,160);drawPenguin(c,80,150,save.color,save.worn)}
+// ---------- start screens ----------
+function screenCanvas(id){const el=document.getElementById(id);const old=document.createElement("canvas");old.id=id;old.width=160;old.height=160;el.replaceWith(old);return old.getContext("2d")}
+function drawStart(){const c=screenCanvas("prev");c.clearRect(0,0,160,160);drawPenguin(c,80,150,save.color,save.worn)}
+function drawCharPrev(){const c=screenCanvas("charPrev");c.clearRect(0,0,160,160);drawPenguin(c,80,150,save.color,save.worn)}
 swatches(document.getElementById('startColors'),COLORS,save.color,c=>{save.color=c;drawStart()});
+save.name='';save.custom=[];
 document.getElementById('pname').value=save.name;drawStart();
-function startGame(){const n=document.getElementById('pname').value.trim();if(!n)return alert('Pick a name!');save.name=n;persist();document.getElementById('start').style.display='none';goRoom('town');connect();loop()}
+function err(t){const e=document.getElementById('startErr');e.textContent=t;e.style.display=t?'block':'none'}
+function startGame(){
+ const n=document.getElementById('pname').value.trim(),pw=document.getElementById('ppass').value;
+ if(n.length<2)return err('Pick a name with at least 2 letters.');
+ if(pw.length<3)return err('Pick a password with at least 3 characters. You need it to log in again.');
+ const known=JSON.parse(localStorage.getItem('pw_accounts')||'{}');
+ if(!known[n]){known[n]={pw};localStorage.setItem('pw_accounts',JSON.stringify(known))}
+ else if(known[n].pw!==pw)return err('That name is taken on this device with a different password.');
+ save.name=n;persist();document.getElementById('start').style.display='none';goRoom('town');connect();loop()}
+function openChar(){document.getElementById('charName').textContent=save.name;swatches(document.getElementById('charColors'),COLORS,save.color,c=>{save.color=c;persist();sendLook();drawCharPrev();openChar()});drawCharPrev();openPanel('charP')}
 </script></body></html>
